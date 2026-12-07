@@ -2,7 +2,10 @@
 
 Scans a folder for video clips whose footage overlaps in time, for example NVIDIA ShadowPlay or OBS replay-buffer saves, and merges each overlapping run into one longer clip. Clips that are fully inside another clip, or are exact duplicates, are dropped. Clips with no overlap are left alone.
 
-![Two overlapping Fortnite replay saves are fingerprinted, scored at every offset, lined up at +14.0 s, cut halfway through the 12.4 s overlap and joined into one 34 s clip](docs/how-it-works.gif)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/how-it-works-noir.gif">
+  <img alt="Two overlapping Fortnite replay saves are fingerprinted, scored at every offset, lined up at +14.0 s, cut halfway through the 12.4 s overlap and joined into one 34 s clip" src="docs/how-it-works-blanc.gif">
+</picture>
 
 This is a real run on two ShadowPlay saves, recorded 8 seconds apart. The barcodes are the actual frame fingerprints and the curve is the actual match score. Player names in the footage are blurred.
 
