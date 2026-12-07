@@ -2,14 +2,34 @@
 
 Scans a folder for video clips whose footage overlaps in time, for example NVIDIA ShadowPlay or OBS replay-buffer saves, and merges each overlapping run into one longer clip. Clips that are fully inside another clip, or are exact duplicates, are dropped. Clips with no overlap are left alone.
 
-## Requirements
+## Download
 
-- [uv](https://docs.astral.sh/uv/)
-- `ffmpeg` and `ffprobe` on `PATH`
+Every build needs `ffmpeg` and `ffprobe` on `PATH`.
 
-## Usage
+| Platform | x64 | ARM64 |
+| --- | --- | --- |
+| Windows 10+ | [clipstitch-windows-x64.exe][win-x64] | [clipstitch-windows-arm64.exe][win-arm64] |
+| Linux (glibc 2.35+) | [clipstitch-linux-x64][linux-x64] | [clipstitch-linux-arm64][linux-arm64] |
+| macOS 14+ | [clipstitch-macos-x64][macos-x64] | [clipstitch-macos-arm64][macos-arm64] |
+| Any platform (Python 3.12+) | [clipstitch.pyz][pyz] | [clipstitch.pyz][pyz] |
 
-Run from the project folder:
+[win-x64]: https://github.com/Advik-B/clipstitch/releases/latest/download/clipstitch-windows-x64.exe
+[win-arm64]: https://github.com/Advik-B/clipstitch/releases/latest/download/clipstitch-windows-arm64.exe
+[linux-x64]: https://github.com/Advik-B/clipstitch/releases/latest/download/clipstitch-linux-x64
+[linux-arm64]: https://github.com/Advik-B/clipstitch/releases/latest/download/clipstitch-linux-arm64
+[macos-x64]: https://github.com/Advik-B/clipstitch/releases/latest/download/clipstitch-macos-x64
+[macos-arm64]: https://github.com/Advik-B/clipstitch/releases/latest/download/clipstitch-macos-arm64
+[pyz]: https://github.com/Advik-B/clipstitch/releases/latest/download/clipstitch.pyz
+
+The binaries are single files with Python and numpy inside. On Linux and macOS, run `chmod +x` on the file first. The macOS builds are not signed, so remove the quarantine flag before the first run: `xattr -d com.apple.quarantine clipstitch-macos-arm64`.
+
+`clipstitch.pyz` is one file for every OS above. Run it with `python clipstitch.pyz "D:\Videos\Fortnite"`. It contains numpy for each platform, so it's large. On first run it unpacks to `~/.shiv`, or to `SHIV_ROOT` if that is set.
+
+Each [release](https://github.com/Advik-B/clipstitch/releases) also lists a `SHA256SUMS` file.
+
+## Running from source
+
+You need [uv](https://docs.astral.sh/uv/) and `ffmpeg`/`ffprobe` on `PATH`. From the project folder:
 
 ```
 uv run clipstitch "D:\Videos\Fortnite"
@@ -21,6 +41,10 @@ Or install it once as a tool and run it from anywhere:
 uv tool install .
 clipstitch "D:\Videos\Fortnite"
 ```
+
+To build the release files yourself, run `uv sync --group build`, then `uv run pyinstaller packaging/clipstitch.spec` for a binary or `uv run python packaging/build_pyz.py` for the zipapp. Both write to `dist/`. Pushing a tag builds everything on GitHub Actions and publishes a release.
+
+## Usage
 
 Merged clips go to `<folder>/stitched/` and are named after the first clip of each run. Each merged file gets the modification time of its last source clip, so it sorts correctly next to the originals.
 
@@ -55,3 +79,7 @@ Run `clipstitch --help` for the full list.
 - All clips are matched and encoded at the highest frame rate found. Use `--fps 60` to force one.
 - Clips of a different resolution are scaled and letterboxed to the resolution used for most of the merged runtime.
 - Output is 8-bit 4:2:0, so HDR or 10-bit sources are converted.
+
+## License
+
+[WTFPL](LICENSE). Do what you want with it.

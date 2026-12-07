@@ -1,0 +1,112 @@
+name: build
+
+on:
+  push:
+    branches: [master]
+    tags: ["*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: "3.14"
+
+jobs:
+  pyz:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv sync --frozen --no-dev --group build
+        env:
+          UV_PYTHON_PREFERENCE: only-system
+      - run: uv run --no-sync python packaging/build_pyz.py
+      - uses: actions/upload-artifact@v7
+        with:
+          name: clipstitch-pyz
+          path: dist/clipstitch.pyz
+          if-no-files-found: error
+
+  binary:
+    needs: pyz
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows-x64, os: windows-2025, ext: .exe }
+          - { name: windows-arm64, os: windows-11-arm, ext: .exe }
+          # oldest glibc we can get, so the binaries run on older distros
+          - { name: linux-x64, os: ubuntu-22.04 }
+          - { name: linux-arm64, os: ubuntu-22.04-arm }
+          - { name: macos-x64, os: macos-15-intel }
+          - { name: macos-arm64, os: macos-15 }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - uses: astral-sh/setup-uv@v10.4.2
+
+      - run: uv sync --frozen --no-dev --group build
+        env:
+          UV_PYTHON_PREFERENCE: only-system
+      - run: uv run --no-sync pyinstaller --noconfirm --distpath dist --workpath build/pyinstaller packaging/clipstitch.spec
+        env:
+          CLIPSTITCH_BIN_NAME: clipstitch-${{ matrix.name }}
+
+      - name: Install ffmpeg
+        run: |
+          case "$RUNNER_OS" in
+            Linux) sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg ;;
+            macOS) brew install ffmpeg ;;
+            Windows) choco install ffmpeg -y --no-progress ;;
+          esac
+
+      - name: Smoke test binary
+        run: python packaging/smoke_test.py dist/clipstitch-${{ matrix.name }}${{ matrix.ext }}
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: clipstitch-pyz
+          path: dist
+      - name: Smoke test zipapp
+        run: python packaging/smoke_test.py python dist/clipstitch.pyz
+      - name: Smoke test zipapp on the oldest supported Python
+        run: uv run --no-project --python 3.12 python packaging/smoke_test.py python dist/clipstitch.pyz
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: clipstitch-${{ matrix.name }}
+          path: dist/clipstitch-${{ matrix.name }}${{ matrix.ext }}
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [pyz, binary]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - run: cd dist && sha256sum * > SHA256SUMS
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          flags=()
+          # tags like v1.0.0-rc1 become prereleases, which releases/latest skips
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --generate-notes --verify-tag "${flags[@]}"
